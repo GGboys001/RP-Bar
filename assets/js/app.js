@@ -562,6 +562,7 @@ const app = createApp({
             apiKey: DEFAULT_API_CONFIG.apiKey,
             apiProviderId: DEFAULT_API_PROVIDER_ID,
             apiProviderKeys: {},
+            apiProviderModels: {},
             customApiUrl: '',
             model: DEFAULT_API_CONFIG.qualityModel,
             contextSize: MAX_CONTEXT_SIZE,
@@ -620,6 +621,7 @@ const app = createApp({
         const syncCurrentApiKeyToProvider = () => {
             const providerId = settings.apiProviderId;
             settings.apiProviderKeys[providerId] = settings.apiKey || '';
+            syncCurrentProviderModelProfile(providerId);
             if (isCustomApiProviderId(providerId)) {
                 settings.customApiUrl = settings.apiUrl || '';
             }
@@ -628,6 +630,9 @@ const app = createApp({
             if (!settings.apiProviderKeys || typeof settings.apiProviderKeys !== 'object' || Array.isArray(settings.apiProviderKeys)) {
                 settings.apiProviderKeys = {};
             }
+            if (!settings.apiProviderModels || typeof settings.apiProviderModels !== 'object' || Array.isArray(settings.apiProviderModels)) {
+                settings.apiProviderModels = {};
+            }
             // 将旧的当前自定义2配置并入唯一的自定义入口。
             if (settings.apiProviderId === 'custom2') {
                 settings.apiProviderId = 'custom';
@@ -635,10 +640,13 @@ const app = createApp({
                 settings.apiProviderKeys.custom = settings.apiKey || settings.apiProviderKeys.custom2 || '';
             }
             delete settings.apiProviderKeys.custom2;
+            delete settings.apiProviderModels.custom2;
             [...apiProviderOptions, ...customApiProviderOptions].forEach(provider => {
                 if (typeof settings.apiProviderKeys[provider.id] !== 'string') {
                     settings.apiProviderKeys[provider.id] = '';
                 }
+                const profile = settings.apiProviderModels[provider.id];
+                if (profile && typeof profile !== 'object') delete settings.apiProviderModels[provider.id];
             });
 
             let provider = getApiProviderById(settings.apiProviderId);
@@ -674,6 +682,7 @@ const app = createApp({
                 ? settings.customApiUrl || ''
                 : provider.apiUrl;
             settings.apiKey = settings.apiProviderKeys[provider.id] || '';
+            restoreProviderModelProfile(provider.id);
             showApiProviderSelector.value = false;
         };
         normalizeApiProviderSettings();
@@ -816,6 +825,11 @@ const app = createApp({
         });
 
         watch(() => [settings.apiUrl, settings.apiKey, settings.model], ([, , newModel]) => {
+            if (!newModel) {
+                currentModelMode.value = 'quality';
+                syncSettingsToGenerator();
+                return;
+            }
             if (newModel !== settings.fastModel && newModel !== settings.balancedModel) {
                 settings.qualityModel = newModel; // 确保 qualityModel 也同步更新
             }
@@ -1206,6 +1220,49 @@ const app = createApp({
                 SUMMARY_KEEP_FLOORS_DEFAULT
             );
             memorySettings.classicConcurrency = normalizeClassicMemoryConcurrency(memorySettings.classicConcurrency);
+        };
+
+        // 每个 API 提供商各自保存一套模型配置，切换提供商时互不覆盖。
+        const getProviderModelProfile = () => ({
+            model: settings.model || '',
+            qualityModel: settings.qualityModel || '',
+            balancedModel: settings.balancedModel || '',
+            fastModel: settings.fastModel || '',
+            classicModel: memorySettings.classicModel || '',
+            embeddingModel: memorySettings.embeddingModel || '',
+            uiTemplateModel: settings.uiTemplateModel || ''
+        });
+        const syncCurrentProviderModelProfile = (providerId = settings.apiProviderId) => {
+            if (!providerId) return;
+            if (!settings.apiProviderModels || typeof settings.apiProviderModels !== 'object') {
+                settings.apiProviderModels = {};
+            }
+            const profile = getProviderModelProfile();
+            const saved = settings.apiProviderModels[providerId];
+            if (saved && typeof saved === 'object'
+                && Object.keys(profile).every(key => String(saved[key] || '') === profile[key])) return;
+            settings.apiProviderModels[providerId] = profile;
+        };
+        const applyProviderModelProfile = (profile = {}) => {
+            settings.qualityModel = String(profile.qualityModel || '');
+            settings.balancedModel = String(profile.balancedModel || '');
+            settings.fastModel = String(profile.fastModel || '');
+            settings.uiTemplateModel = String(profile.uiTemplateModel || '');
+            memorySettings.classicModel = String(profile.classicModel || '');
+            memorySettings.embeddingModel = String(profile.embeddingModel || '');
+            const slots = [settings.qualityModel, settings.balancedModel, settings.fastModel];
+            const savedModel = String(profile.model || '');
+            settings.model = slots.includes(savedModel)
+                ? savedModel
+                : (settings.qualityModel || settings.balancedModel || settings.fastModel || '');
+            currentModelMode.value = !settings.model
+                ? 'quality'
+                : (settings.model === settings.fastModel ? 'fast'
+                    : (settings.model === settings.balancedModel ? 'balanced' : 'quality'));
+        };
+        const restoreProviderModelProfile = (providerId) => {
+            const profile = settings.apiProviderModels?.[providerId];
+            applyProviderModelProfile(profile && typeof profile === 'object' ? profile : {});
         };
 
         const normalizeActiveToolCallName = (value) => {
@@ -1607,6 +1664,7 @@ const app = createApp({
         const saveMemorySettingsNow = async () => {
             if (!_initComplete) return;
             if (!getMainDb()) await initDB();
+            syncCurrentProviderModelProfile();
             await setStoredValue('memory_settings', cloneForStorage(memorySettings), { clone: false });
         };
 
@@ -1631,6 +1689,7 @@ const app = createApp({
                 settings.contextSize = MAX_CONTEXT_SIZE;
                 normalizeActiveToolAggressivenessSettings();
                 if (saveCharacters) await saveCharactersNow();
+                syncCurrentProviderModelProfile();
                 await setStoredValue('settings', settings);
                 await setStoredValue('presets', presets.value);
                 await setStoredValue('regex', regexScripts.value);
@@ -1836,6 +1895,14 @@ const app = createApp({
                 const savedMemorySettings = await getStoredValue('memory_settings');
                 if (savedMemorySettings) Object.assign(memorySettings, savedMemorySettings);
                 normalizeMemorySettings();
+
+                // 旧版本只保存一套模型配置，首次升级时把它记到当前提供商名下。
+                const savedProviderProfile = settings.apiProviderModels?.[settings.apiProviderId];
+                if (savedProviderProfile && typeof savedProviderProfile === 'object') {
+                    applyProviderModelProfile(savedProviderProfile);
+                } else {
+                    syncCurrentProviderModelProfile();
+                }
 
                 const savedTokenUsageHistory = await getStoredValue('token_usage_history');
                 if (Array.isArray(savedTokenUsageHistory)) {

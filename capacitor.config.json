@@ -1,0 +1,11 @@
+{
+  "appId": "com.rphub.app",
+  "appName": "RP-Bar",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

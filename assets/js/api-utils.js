@@ -27,7 +27,10 @@
 
     const parsePayload = (text, status) => {
         const data = JSON.parse(text);
-        const error = extractApiErrorMessage(data, status);
+        // 成功响应也可能带 message 字段（如 {"code":0,"message":"OK"}），只有显式 error 才算错误。
+        const error = data && typeof data === 'object' && data.error
+            ? extractApiErrorMessage(data, status)
+            : '';
         if (error) throw new Error(error);
         return data;
     };
@@ -77,6 +80,35 @@
         }
     };
 
+    // 浏览器层直接拒绝（多为中转站未放行跨域），可交给原生直连重试。
+    const isNetworkFailure = error => error instanceof TypeError
+        || /failed to fetch|networkerror|network error|load failed|fetch failed/i.test(String(error?.message || ''));
+
+    // 原生直连：CapacitorHttp 不受 CORS 与预检限制，代价是响应体一次性返回，失去增量流式。
+    const requestNative = async (options) => {
+        const capacitor = window.Capacitor;
+        const request = typeof capacitor?.nativePromise === 'function'
+            ? (params) => capacitor.nativePromise('CapacitorHttp', 'request', params)
+            : null;
+        if (!request || !capacitor.isNativePlatform?.()) return null;
+        const result = await request({
+            url: options.url,
+            method: options.body === undefined ? 'GET' : 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
+            ...(options.body === undefined ? {} : { data: options.body, dataType: 'json' }),
+            connectTimeout: 30000,
+            readTimeout: 120000
+        });
+        const headers = {};
+        Object.entries(result.headers || {}).forEach(([key, value]) => {
+            if (key && key !== 'null' && value != null) headers[key] = String(value);
+        });
+        const body = typeof result.data === 'string' ? result.data : JSON.stringify(result.data ?? '');
+        const response = new Response(result.status === 204 ? null : body, { status: result.status, headers });
+        Object.defineProperty(response, 'url', { value: options.url });
+        return response;
+    };
+
     // 超时按“多久没有响应”计算，持续输出的长回复不会因总时长被中断。
     const withApiResponse = async (options, read) => {
         const controller = new AbortController();
@@ -91,12 +123,23 @@
         else options.signal?.addEventListener('abort', abort, { once: true });
         touch();
         try {
-            const response = await fetch(options.url, {
-                method: options.body === undefined ? 'GET' : 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
-                ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-                signal: controller.signal
-            });
+            let response;
+            try {
+                response = await fetch(options.url, {
+                    method: options.body === undefined ? 'GET' : 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
+                    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+                    signal: controller.signal
+                });
+            } catch (error) {
+                // 中转站常不放行跨域，浏览器层会直接拒绝；原生环境下改用原生直连再试一次。
+                if (!isNetworkFailure(error) || timedOut || options.signal?.aborted) throw error;
+                const nativeResponse = await requestNative(options);
+                if (!nativeResponse) {
+                    throw new Error(`无法连接 API（网络不通或服务端未允许跨域）\n${options.url}`);
+                }
+                response = nativeResponse;
+            }
             touch();
             if (!response.ok) {
                 const text = await response.text();

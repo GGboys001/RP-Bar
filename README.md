@@ -1,110 +1,129 @@
-# Roleplay Hub
+# RP-Bar
 
-**简体中文** | [English](./README.en.md)
+**RP-Hub 的 Android 客户端** · 把本地优先的角色扮演对话、角色卡工坊与小说工具装进手机。
 
+[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
+[![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF.svg?logo=capacitor&logoColor=white)](https://capacitorjs.com)
+[![Vue](https://img.shields.io/badge/Vue-3-4FC08D.svg?logo=vue.js&logoColor=white)](https://vuejs.org)
 [![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc/4.0/)
-[![Vue](https://img.shields.io/badge/Vue-3-4FC08D.svg?logo=vue.js)](https://vuejs.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![DaisyUI](https://img.shields.io/badge/DaisyUI-5A0EF8?logo=daisyui&logoColor=white)](https://daisyui.com/)
 
-> **一款以浏览器本地存储为主的角色扮演（Roleplay）对话和角色卡生成工具。**
+<img src="shot1.png" width="300" alt="RP-Bar 运行截图">
 
-**【免责与授权声明】**  
-本项目基于 **[CC BY-NC 4.0（知识共享-署名-非商业性使用 4.0 国际许可协议）](./LICENSE)** 开源。**明确禁止任何形式的商业化使用（包括但不限于：作为收费服务提供、打包在付费产品中售卖、在产品内植入广告盈利等）。** 任何使用者必须遵守该协议，尊重原作者的署名权。对于违反协议的商业行为，保留追究法律责任的权利。
+> RP-Bar 基于 [RP-Hub](https://github.com/STA1N156/RP-Hub) 封装，是非官方衍生版本。聊天记录、角色卡与 API 密钥都保存在设备本地，不经过任何中转服务器。
 
 ---
 
-## 快速开始 (Quick Start)
+## 简介
 
-### 1. 下载与运行
+RP-Bar 用 Capacitor 8 把 RP-Hub 的网页端打包成原生 Android 应用。它保留网页版完整的角色扮演体验，同时针对移动端做了三件事：
 
-下载并解压后，直接双击 `index.html` 打开即可。
+- **资源全本地化**：Vue、Tailwind、DaisyUI、Marked、DOMPurify 等依赖随 APK 一起分发，断网也能打开界面。
+- **原生网络兜底**：`fetch` 因网络层错误失败时，自动改走 Capacitor 原生 HTTP 请求重试，减少 WebView 的网络限制。
+- **移动端适配**：移除 Google Fonts 依赖，适配手机屏幕与输入法弹起时的可视区域。
 
-### 2. 初始化设置
+数据层使用 IndexedDB（localforage），卸载应用或清除应用数据会一并删除本地聊天与角色卡，请自行做好备份。
 
-1. 从导航打开**设置**，选择服务商，或使用唯一的“自定义”连接。
-2. 填写 API 地址和密钥，选择对话模型。接口需要兼容 Chat Completions；地址可填写服务根地址或以 `/v1` 结尾，不要直接填写 `/chat/completions`。
-3. 到**角色卡管理**导入 JSON / PNG，或新建角色卡。角色卡工坊也可生成、修改、导出并一键导入游玩。
-4. 按需配置总结模型、向量模型、生图密钥和 Tavily Key。未使用的功能无需配置。
+## 功能
 
-接口必须允许浏览器所在网页发起请求（CORS）。网页能打开、密钥有效，并不代表接口一定允许浏览器直连。
+- **角色扮演对话**：流式回复、消息分支、重新生成、楼层管理与上下文裁剪。
+- **角色卡**：导入 JSON / PNG 角色卡，支持角色卡工坊创建、修改、导出并一键导入游玩。
+- **小说工具**：独立的生成与编辑页面，可同步 RP-Hub 的提供商与模型配置。
+- **记忆系统**：基础模式按轮生成总结；增强模式在总结之上生成向量坐标，按相似度召回历史记忆。
+- **工具调用**：关键词检索、Tavily 联网搜索、随机生成，支持自适应与强制两种调用方式。
+- **多提供商配置**：按提供商分别保存聊天、总结、向量、生图等模型，切换提供商自动恢复对应配置。
+- **云端备份（可选）**：配合 `presence-server` 按内容哈希增量备份角色卡与聊天，15 天有效期。
+- **主题与界面**：内置明暗主题、多种 UI 模板与移动端导航。
 
-## 记忆、工具与兼容模式
+更完整的功能说明（记忆压缩规则、工具调用细节、Gemini 抗截断等）请参考上游的 [RP-Hub README](https://github.com/STA1N156/RP-Hub)。
 
-### 记忆系统
+## 下载与安装
 
-- **基础模式**：总结模型为每轮对话生成记忆。超过“保留最近楼层”后，发送上下文时以对应总结替代较早的 AI 正文，不删除原聊天。
-- **增强模式**：与基础模式共用这些总结，再将“用户原输入 + 对应总结”生成向量坐标。按最新输入召回相似度不低于 **48%** 的记忆，最多 **10 条**，按原时间顺序附在最新用户消息后，仅用于本次请求。
-- **二次压缩**：最近 **25 轮**保留逐轮总结，更早的历史按每 **5 个轮次**分组压缩。确认没有正文的空轮可以跳过；有正文但总结失败的轮次需要补齐。压缩后的记忆仍保存原始逐轮总结，增强召回使用的是逐轮总结，而不是整组压缩结果。
-- **补录**：弹窗按需显示逐轮总结、向量坐标、二次压缩的进度与预计时间。增强模式补录需要选好向量模型；更换向量模型后应重新补录坐标。后台补录会等待当前回复结束再继续处理。
+1. 在 [Releases](../../releases) 下载最新的 `RP-Bar-*.apk`。
+2. 在手机上允许“安装未知来源应用”后安装。
+3. 首次启动按引导完成个性化设置，然后到 **设置** 填写 API 地址与密钥。
 
-“楼层”和“轮次”不是一个单位：普通的一次用户输入加一次 AI 回复通常是两层、一轮。旧版向量模式设置会迁移为增强模式，但旧正文分片不会直接变成新版向量记忆；它们会被空间管理统计为无用残留，由用户确认后清理。
+当前版本：**1.1.0**（versionCode 2，minSdk 24 / targetSdk 36）。
 
-### 工具
+## 从源码构建
 
-- **关键词检索**：查当前对话历史中的原文片段，不是联网搜索。
-- **联网搜索**：调用 Tavily 搜索或读取网页，需要单独填写 Tavily API Key。
-- **随机生成**：模型给出上下限，程序生成包含两端的随机整数；也可提供物品、位置等候选名称，由程序等概率抽取一项。用户指定的范围或选项会沿用，重复名称只计一次。
+### 环境要求
 
-调用方式有“自适应”和“强制”，模型与 API 均需支持 `tools` / `tool_choice`。检索条数设置不改变增强记忆固定最多 10 条的召回规则。
+| 依赖 | 版本 |
+| --- | --- |
+| Node.js | 20.11 或更高（`scripts/build-web.mjs` 使用 `import.meta.dirname`） |
+| JDK | 21 或更高 |
+| Android SDK | Platform 36、Build-Tools 36.x，并配置 `ANDROID_HOME` |
+| Gradle | 由 wrapper 自动下载 8.14.3 |
 
-### Gemini 抗截断
+### 构建步骤
 
-主对话中的 Gemini 抗截断通过 `output_reply` 工具提交正文，不是无限续写或扩大模型输出上限。没有工具正文但有普通正文时，会显示普通正文；只有完全没有正文、思考和工具调用的空响应才自动重试，最多共 **3 次请求**。不支持工具的接口仍可能失败。
-
-角色卡工坊的“兼容模式重试”也使用工具提交内容，而不是切换成非流式请求。
-
----
-
-## 目录结构 (Directory Structure)
-
-```text
-RP-Hub/
-├── index.html                     # 主界面与脚本加载入口
-├── character/                     # 角色卡生成工具
-│   └── index.html
-├── novel/                         # 小说生成与编辑
-│   └── index.html
-├── assets/
-│   ├── css/
-│   │   ├── styles.css             # 主页面样式
-│   │   └── theme.css              # 三个页面共用的设计变量（配色、阴影、动效，含暗色）
-│   └── js/
-│       ├── built-in-content.js    # 默认预设、模式提示词、画师串与更新公告
-│       ├── core-utils.js          # 通用工具、角色卡处理与基础配置
-│       ├── api-utils.js           # HTTP、流式解析、工具调用与空回重试
-│       ├── data-services.js       # 存储、记忆、上下文、分支与 UI 状态
-│       ├── runtime-services.js    # 消息渲染、用量统计与空间管理
-│       ├── tailwind-theme.js      # 三个页面共用的 Tailwind 配置，颜色读取 theme.css 变量
-│       ├── theme.js               # 主题保存与内嵌页面同步
-│       ├── update-check.js        # 可选的远程版本检查
-│       ├── ui-components.js       # 导航、选择器、弹窗与页面组件
-│       └── app.js                 # 主业务入口与页面状态
-├── presence-server/              # 可选更新检测服务，不是聊天后端
-│   └── README.md                  # 部署方式、环境变量和接口
-├── LICENSE
-├── README.en.md                   # 英文说明
-└── README.md                      # 中文说明（默认）
+```powershell
+npm install
+npm run build:web        # 生成 www/，并把 CDN 依赖改写为本地 /vendor/*
+npx cap sync android     # 同步网页资源与 Capacitor 配置
+cd android
+.\gradlew.bat assembleDebug
 ```
 
-### 可选的更新检测服务
+产物位于 `android/app/build/outputs/apk/debug/app-debug.apk`。
 
-`index.html` 中的 `rphub-update-api` 配置服务地址；内容留空可关闭远程版本检查。主页面可见时约每 20 秒查询一次，失败不影响聊天。该服务不保存聊天、角色卡或密钥，也不再统计在线人数。
+也可以用一条命令串起全流程：
 
-服务部署需要 Node.js 20 或更高版本，详见 [`presence-server/README.md`](presence-server/README.md)。仅使用主网页不需要部署它。自行维护分支时，还需调整服务读取的版本文件地址，避免收到上游项目的更新提醒。
+```powershell
+npm run build:apk
+```
 
----
+> `android/gradle/wrapper/gradle-wrapper.properties` 默认使用腾讯云镜像下载 Gradle。如在其他网络环境构建，可把 `distributionUrl` 换回 `https://services.gradle.org/distributions/gradle-8.14.3-bin.zip`。
 
-## 协议与许可 (License)
+## 配置说明
 
-本项目严格遵守以下开源协议：
+- **API 地址填到版本根路径**：例如 `https://example.com/v1`。程序会自动拼接 `/models`、`/chat/completions`；不要填完整的 `/chat/completions` 或 `/models` 地址，否则会出现 404。
+- **接口需兼容 OpenAI Chat Completions**。自定义服务商只要兼容该协议即可使用。
+- **CORS**：网页版要求接口允许浏览器跨域；Android 版在网络错误时会尝试原生请求兜底，但仍建议服务端正确配置。
+- **更新检查**：`index.html` 的 `rphub-update-api` 指向可选的 `presence-server`。自建仓库时请同步修改 `presence-server/server.js` 里的 `versionSourceUrl`，否则会收到上游项目的更新提醒；留空该配置即可关闭检查。
 
-**[Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans)**
+## 目录结构
 
-* **您可以**：自由地共享（在任何媒介以任何形式复制、发行本作品）与演绎（修改、转换或以本作品为基础进行创作）。
-* **您必须**：
-  * **署名 (Attribution)**：给出适当的署名，提供指向本许可协议的链接，同时标明是否对原始作品作了修改。
-  * **非商业性使用 (NonCommercial)**：**您不得将本作品或演绎作品用于任何商业目的。** 禁止任何形式的售卖、付费订阅集成或利用本项目进行广告牟利。
-* 若要获取本项目的商业授权，请直接联系项目原作者。
+```text
+RP-Bar/
+├── index.html                  # 主界面入口（开发时可直接用浏览器打开）
+├── character/index.html        # 角色卡工坊
+├── novel/index.html            # 小说生成与编辑
+├── assets/
+│   ├── css/                    # 主样式与主题变量
+│   └── js/                     # 业务逻辑、API 层、存储与 UI 组件
+├── android/                    # Capacitor 生成的 Android 工程
+├── scripts/
+│   ├── build-web.mjs           # 生成 www/ 并本地化 CDN 依赖
+│   └── make-icons.py           # 生成应用图标
+├── vendor/                     # 随包分发的第三方前端库
+├── www/                        # build:web 产物（已被 Android 工程引用）
+├── presence-server/            # 可选的更新检测与云端备份服务
+├── capacitor.config.json       # 应用 ID com.rphub.app、webDir 等
+└── package.json                # 构建脚本与 Capacitor 依赖
+```
 
-详细许可条款请参见根目录下的 [`LICENSE`](./LICENSE) 文件。
+## 与上游 RP-Hub 的差异
+
+本仓库专注 Android 封装与移动端体验，相对上游的主要改动：
+
+- 新增 `android/` 工程、`capacitor.config.json` 与 APK 构建脚本。
+- `scripts/build-web.mjs` 将 CDN 依赖替换为 `vendor/` 本地文件，并移除 Google Fonts。
+- `assets/js/api-utils.js` 增加 `isNetworkFailure` / `requestNative`，在 `fetch` 网络失败时改用 Capacitor 原生 HTTP 重试；修正 `parsePayload` 对 `{"code":0,"message":"OK"}` 的误判。
+- `assets/js/app.js` 增加按提供商保存与恢复模型配置（`settings.apiProviderModels`）。
+- 版本号、应用名与图标调整为 RP-Bar。
+
+## 许可证与声明
+
+本项目基于 **[CC BY-NC 4.0（Creative Commons Attribution-NonCommercial 4.0 International）](./LICENSE)** 发布，原项目为 [RP-Hub](https://github.com/STA1N156/RP-Hub)，原作者保留署名权。
+
+- **允许**：复制、分发、修改并以本作品为基础进行创作。
+- **必须**：注明原作者与许可证链接，并说明是否作了修改。
+- **禁止**：任何形式的商业使用，包括收费服务、付费产品打包、广告盈利等。
+
+如需商业授权，请联系原项目作者。详细条款见 [`LICENSE`](./LICENSE)。
+
+## 致谢
+
+- [RP-Hub](https://github.com/STA1N156/RP-Hub) —— 原始项目与全部核心功能。
+- [Capacitor](https://capacitorjs.com)、[Vue 3](https://vuejs.org)、[Tailwind CSS](https://tailwindcss.com)、[DaisyUI](https://daisyui.com) 及所有第三方库的作者。

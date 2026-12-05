@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Generated web assets
+www/
+
+# Android build outputs and local configuration
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+
+# Installers and local packaging artifacts
+*.apk
+*.aab
+.trae-html-share-packages/
+.screenshots/
+
+# Secrets and signing files
+.env
+*.keystore
+*.jks
+
+# Editor and OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
